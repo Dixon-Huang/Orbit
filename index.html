@@ -424,6 +424,7 @@ if(!S.seats){
   S.active=null; S.exClear=null; S.lastTag='';
 }
 if(!S.todos){ S.todos=[]; S.todoDone=[]; S.todoRun=null; }
+if(!S.wish){ S.wish=[]; S.wishDone=[]; }
 if(!S.reserve) S.reserve={perMonth:2};
 delete S.reserve.startBy;
 S.nodes.forEach(function(n){ if(n.autoStart && /前在计时座位坐下一次/.test(n.criterion||'')) n.criterion='在计时座位坐下一次'; });
@@ -1137,6 +1138,7 @@ function todayRows(){
   pick.forEach(function(t){ var od=daysBetween(t.due,d), base=TDR[t.dr||0], left=t.sg?base-Math.round(base*0.3):base;
     var due= od>0?'<b class="late">过期 '+od+' 天</b>': od===0?'<b class="plan">今天</b>':md(t.due);
     g.todo+=trow(tchk('tdok:'+t.id,left,false),tbody('tdmore:'+t.id,esc(t.name),'→ '+esc(t.step)+' · '+due),'<button class="btn sec small" style="flex:none" data-a="tdgo:'+t.id+'"'+(rt?' disabled':'')+'>5 分钟</button>'); });
+  S.wish.forEach(function(w){ if(wishLeft(w)<=0) g.todo+=wishRow(w); });
   if(tl.length>pick.length) g.todo+='<button class="lk more" data-a="tab:todo">还有 '+(tl.length-pick.length)+' 件</button>';
   var h=''; [['habit','习惯'],['focus','专注'],['todo','待办'],['gym','健身']].forEach(function(x){ if(g[x[0]]) h+='<div class="sect">'+x[1]+'</div><div class="card">'+g[x[0]]+'</div>'; });
   return h;
@@ -1227,6 +1229,39 @@ function todoById(id){ return S.todos.filter(function(x){return x.id===id;})[0];
 function dueOpts(){ var d=today(), ws=wkStart(d); return [['今天',d],['本周内',addDays(ws,6)],['下周内',addDays(ws,13)]]; }
 function dnDate(n){ return addDays(today(),n); }
 function dnSmall(n){ var ds=dnDate(n); return '周'+'日一二三四五六'[new Date(+ds.slice(0,4),+ds.slice(5,7)-1,+ds.slice(8)).getDay()]+' '+md(ds); }
+var WISH_DAYS=7, WISH_THR=15;
+function wishLeft(w){ return WISH_DAYS-daysBetween(w.added,today()); }
+function wishSaved(){ var t=0; S.wishDone.forEach(function(x){ if(!x.bought&&x.price) t+=x.price; }); return Math.round(t); }
+function eur(x){ return x?'€'+(Math.round(x*100)/100):''; }
+function wishRow(w){ var l=wishLeft(w);
+  return '<div class="node trow"><div class="nb" data-a="wish:'+w.id+'"><div class="nm">'+esc(w.name)+(w.price?' <span class="cr">'+eur(w.price)+'</span>':'')+'</div><div class="meta">'+(l>0?'还要等 '+l+' 天':'<b class="plan">可以决定了</b>')+'</div></div>'
+    +(l>0?'':'<button class="btn sec small" style="flex:none" data-a="wish:'+w.id+'">决定</button>')+'</div>'; }
+function wishCard(){
+  var sv=wishSaved(), no=S.wishDone.filter(function(x){return !x.bought;}).length;
+  var h='<div class="sect">想买</div><div class="card">';
+  S.wish.slice().sort(function(a,b){return a.added<b.added?-1:1;}).forEach(function(w){ h+=wishRow(w); });
+  if(!S.wish.length) h+='<div class="empty">没有在等的东西</div>';
+  h+='<div style="height:8px"></div><button class="btn sec" data-a="wishadd">＋ 想买</button></div>';
+  if(S.wishDone.length) h+='<div class="sum"><div><b>'+no+'</b><span>不买了</span></div><div><b>'+(sv?'€'+sv:'—')+'</b><span>省下</span></div><div><b>'+(S.wishDone.length-no)+'</b><span>等过再买</span></div></div>';
+  return h;
+}
+function wishAdd(){
+  modal('<h3>想买</h3><label>什么东西</label><input id="wn" placeholder="例如：一件外套"><label>大概多少钱（欧元，可不填）</label><input id="wp" inputmode="decimal"><p>'+WISH_DAYS+' 天后还想要再买。</p><div class="row"><button class="btn ghost" data-a="close">取消</button><button class="btn pri" data-a="ok">开始等</button></div>',
+    function(a,v){ var nm=(v.wn||'').trim(); if(a!=='ok'||!nm) return; var pr=parseFloat(String(v.wp||'').replace(',','.')); S.wish.push({id:'w'+Date.now().toString(36),name:nm,price:isNaN(pr)?null:pr,added:today()}); save(); render(); });
+}
+function wishOpen(id){
+  var w=S.wish.filter(function(x){return x.id===id;})[0]; if(!w) return; var l=wishLeft(w);
+  var h='<h3>'+esc(w.name)+'</h3><p>'+(w.price?eur(w.price)+' · ':'')+md(w.added)+' 想买'+(l>0?'，还要等 '+l+' 天':'，已经等满 '+WISH_DAYS+' 天')+'</p><div class="row">'
+    +'<button class="btn sec" data-a="no">不买了'+thb(WISH_THR)+'</button>'+(l>0?'':'<button class="btn pri" data-a="buy">还想要，买</button>')+'</div><div style="height:8px"></div><button class="btn ghost" data-a="close">关闭</button>';
+  modal(h,function(a){
+    if(a!=='no'&&a!=='buy') return;
+    S.wish=S.wish.filter(function(x){return x.id!==id;});
+    S.wishDone.push({name:w.name,price:w.price,date:today(),bought:a==='buy'});
+    if(a==='no'){ starGrant('wn:'+id,WISH_THR); hist('不买了：'+w.name+(w.price?' · 省下 '+eur(w.price):''),'todo'); }
+    else hist('等满 '+WISH_DAYS+' 天后买了：'+w.name,'todo');
+    save(); render(); starFlush();
+  });
+}
 function md(ds){ return (+ds.slice(5,7))+'/'+(+ds.slice(8)); }
 function todoForm(pre,msg){
   pre=pre||{}; var o=dueOpts(), sel=pre.sel!=null?pre.sel:1, dn=pre.n||3;
@@ -1309,6 +1344,7 @@ function pageTodo(){
   list.forEach(function(t){ h+=todoRow(t,rt); });
   h+='</div>';
   h+='<div class="sum"><div><b>'+S.todos.length+'</b><span>待办</span></div><div><b>'+wk+'</b><span>本周清掉</span></div><div><b>'+S.todoDone.length+'</b><span>累计清掉</span></div></div>';
+  h+=wishCard();
   if(S.todoDone.length){
     h+='<div class="card"><h2>最近清掉</h2>';
     S.todoDone.slice(-5).reverse().forEach(function(x){ h+='<div class="hist"><span class="d">'+x.date+'</span><span class="t">✓ '+esc(x.name)+'</span></div>'; });
@@ -1727,7 +1763,7 @@ var RULES={
   xb:['下必为例','<p>拿不准算不算违规时，只有两条路：</p><p>1. 算违规，纪录清零，从 #1 重来。</p><p>2. 算允许，但以后同样的情况一律允许。</p><p>没有"就这一次"。每个季度可以清空一次已允许的行为。</p>'],
   appt:['线性时延','<p>不想马上开始时，先点"预约"。14 分 30 秒内必须点"即时启动"并坐下，这段时间用来收拾桌子、倒水、做准备。</p><p>超时没启动，按下必为例处理。</p>'],
   pomo:['专注计时与休息','<p>坐上计时的座位就开始倒计时，满了自动记一次。</p><p>每完成一次短休息，每完成几次长休息。时长在"休息时长"里改。</p>'],
-  todo:['待办清单','<p>杂事拖着，多半是不知道从哪下手。所以每件待办都要写一个 5 分钟内能做完的第一步，再定一个近的期限。</p><p>点"做 5 分钟"只承诺 5 分钟。到点可以顺手做完，也可以停下，写好下一步。</p><p>过期了三选一：现在做 5 分钟、改期（改过几次会显示），或者承认不做并删掉。</p>']
+  todo:['待办清单','<p>杂事拖着，多半是不知道从哪下手。所以每件待办都要写一个 5 分钟内能做完的第一步，再定一个近的期限。</p><p>点"做 5 分钟"只承诺 5 分钟。到点可以顺手做完，也可以停下，写好下一步。</p><p>过期了三选一：现在做 5 分钟、改期（改过几次会显示），或者承认不做并删掉。</p><p><b>想买</b>：衣服、鞋、小玩意这类非必需品，想买先记下来，等 7 天。想要的那一刻最强烈，过几天大多就淡了；7 天后还想要再买。决定不买，推力 15，有价格的会算进省下的钱。</p>']
 };
 function pageRule(k){
   var h='<div class="card rules">'+RULES[k][1]+'</div>';
@@ -1895,6 +1931,8 @@ document.addEventListener('click',function(ev){
     case 'gmv': return gymMove(+arg[1],+arg[2]);
     case 'pmv': return planMove(arg[1],+arg[2],+arg[3]);
     case 'gdel': return gymDel(+arg[1]);
+    case 'wishadd': return wishAdd();
+    case 'wish': return wishOpen(arg[1]);
     case 'gdnew': return modal('<h3>新训练日</h3><label>名字</label><input id="gn" placeholder="例如：腿日"><div class="row"><button class="btn ghost" data-a="close">取消</button><button class="btn pri" data-a="ok">添加</button></div>',
       function(a2,v){ var nm=(v.gn||'').trim(); if(a2==='ok' && nm){ var id='g'+Date.now().toString(36); S.gym.days.push({id:id,name:nm,ex:[]}); seg.gym=id; save(); render(); } });
     case 'gdren': return (function(){ var dy=gymDay(arg[1]); if(!dy) return; modal('<h3>改名</h3><input id="gn" value="'+esc(dy.name)+'"><div class="row"><button class="btn ghost" data-a="close">取消</button><button class="btn pri" data-a="ok">保存</button></div>',
