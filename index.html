@@ -845,15 +845,16 @@ function shipCard(){
 }
 function pageStar(){
   var Z=S.star, st=shipState(), si=st.i, h=starCard().replace(' data-a="push:star"','');
-  h+='<div class="sect">飞船 · '+(si+1)+' / '+SHIPS.length+'</div><div class="card space"><div class="fleetrow">';
-  SHIPS.forEach(function(x,i){ var hid=i>si+2||(i===SHIPS.length-1&&i>si);
-    h+='<button style="--i:'+i+'" class="'+(i===si?'cur':i<si?'got':'')+'"'+(i<=si?' data-a="sc:ship:'+i+'"':'')+'>'+(i<=si?shipSvg(i,84,i===si?st.m:2):'<i></i>')+'<b>'+(hid?'？？？':x[1])+'</b><small>'+(i===si?'改装 '+MK[st.m]+' · ×'+st.sp:i<si?'×'+x[2]:x[0]+' 次')+'</small></button>'; });
   var ct=curTier(), vt=(seg.maptier!=null&&tierOpen(+seg.maptier))?+seg.maptier:ct, ids=tierStops(vt), got=ids.filter(function(id){return Z.at.indexOf(id)>=0;}).length;
-  h+='</div></div><div class="sect">航线 · '+TIERS[vt].name+' · '+got+' / '+ids.length+'</div>';
+  h+='<div class="sect">航线 · '+TIERS[vt].name+' · '+got+' / '+ids.length+'</div>';
   h+='<div class="tierbar">'+TIERS.map(function(T,i){ var op=tierOpen(i); return '<button class="'+(i===vt?'on':'')+(op?'':' lock')+'"'+(op?' data-a="seg:maptier:'+i+'"':'')+'>'+(op?T.name:'第 '+(i+1)+' 层')+'</button>'; }).join('')+'</div>';
   h+='<div class="card space mapc">'+starMap(vt);
   h+='</div><div class="sect">打捞 · '+Z.cards.length+' / '+RARE.length+' · 航程 ×'+(Math.round((1+0.02*Z.cards.length)*100)/100)+'</div><div class="card space"><div class="sgrid">';
   var rl=Z.cards.map(rareById).filter(Boolean); for(var ri=0;ri<RARE.length;ri++){ var x=rl[ri]; h+='<button style="--i:'+ri+'" class="'+(x?'on':'')+'"'+(x?' data-a="sc:rare:'+x[0]+'"':'')+'>'+(x?orb(x[0],54)+'<b>'+esc(x[1])+'</b>':'<i></i>')+'</button>'; }
+  h+='</div></div>';
+  h+='<div class="sect">飞船 · '+(si+1)+' / '+SHIPS.length+'</div><div class="card space"><div class="fleetrow">';
+  SHIPS.forEach(function(x,i){ var hid=i>si+2||(i===SHIPS.length-1&&i>si);
+    h+='<button style="--i:'+i+'" class="'+(i===si?'cur':i<si?'got':'')+'"'+(i<=si?' data-a="sc:ship:'+i+'"':'')+'>'+(i<=si?shipSvg(i,84,i===si?st.m:2):'<i></i>')+'<b>'+(hid?'？？？':x[1])+'</b><small>'+(i===si?'改装 '+MK[st.m]+' · ×'+st.sp:i<si?'×'+x[2]:x[0]+' 次')+'</small></button>'; });
   return h+'</div></div>';
 }
 function starShow(kind,id){ spaceModal(cardHtml(kind,id,kind==='rare'?'打捞 · 航程 +2%':kind==='ship'?(+id===shipState().i?'改装 '+MK[shipState().m]+' · 速度 ×'+shipState().sp:'速度 ×'+SHIPS[+id][2]):'')+'<div class="row"><button class="btn glow" data-a="close">关闭</button></div>'); }
