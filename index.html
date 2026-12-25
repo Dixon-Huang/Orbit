@@ -1169,8 +1169,11 @@ function habitMore(id){
   if(wk) h+='<div class="drow"><span style="flex:1">本周</span><span>'+weekCount(n,ws)+' / '+n.perWeek+'</span></div>';
   h+='<div class="drow"><span style="flex:1">本月应急</span><span>'+reserveLeft(n.id)+' / '+S.reserve.perMonth+'</span></div><div style="height:12px"></div>';
   if(pz && !S.pauses[d]) h+='<button class="btn sec" style="margin-bottom:10px" data-a="unp">撤销今天的暂停</button>';
-  if(!pz) h+='<button class="btn ghost" style="margin-bottom:10px;color:var(--bad)" data-a="fail">'+(wk?'放弃本周':'今天没做到')+'</button>';
-  modal(h+'<button class="btn ghost" data-a="close">关闭</button>', function(a){ if(a==='fail') askFail(id); if(a==='unp') unpause(id); });
+  var used=wk?weekReserved(n,ws):reserved(d,id); // 已经用过应急就不能再用一次，只能撤销
+  if(used) h+='<button class="btn sec" style="margin-bottom:10px" data-a="unr">'+(wk?'撤销本周的应急':'撤销今天的应急')+'</button>';
+  else if(!pz) h+='<button class="btn ghost" style="margin-bottom:10px;color:var(--bad)" data-a="fail">'+(wk?'放弃本周':'今天没做到')+'</button>';
+  modal(h+'<button class="btn ghost" data-a="close">关闭</button>', function(a){ if(a==='fail') askFail(id); if(a==='unp') unpause(id);
+    if(a==='unr'){ if(wk) delete S.wres[ws][id]; else delete S.log[d][id]; hist('「'+n.name+'」撤销一次应急','reserve'); save(); render(); } });
 }
 function todoRow(t,rt){
   var d=today(), od=daysBetween(t.due,d);
