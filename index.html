@@ -497,7 +497,13 @@ function paused(date,id){ return pauseSet(date,id) && !done(date,id); }
 function pauseReason(date,id){ return S.pauses[date] || (S.pexc && S.pexc[date] && S.pexc[date][id]) || ''; }
 function anyPause(date){ return !!(S.pauses[date] || (S.pexc && S.pexc[date] && Object.keys(S.pexc[date]).length)); }
 function reserved(date,id){ return !!(S.log[date] && S.log[date][id]==='r'); }
-function reserveLeft(id,date){ var m=(date||today()).slice(0,7), used=0; Object.keys(S.log).forEach(function(d){ if(d.slice(0,7)===m && S.log[d][id]==='r') used++; }); Object.keys(S.wres||{}).forEach(function(w){ if(S.wres[w][id] && S.wres[w][id].slice(0,7)===m) used++; }); return Math.max(0,(S.reserve?S.reserve.perMonth:2)-used); }
+// 应急名额所有定式共用：这个月不管哪个定式用掉，都从同一个总数里扣
+function reserveLeft(date){
+  var m=(date||today()).slice(0,7), used=0;
+  Object.keys(S.log).forEach(function(d){ if(d.slice(0,7)===m) Object.keys(S.log[d]).forEach(function(id){ if(S.log[d][id]==='r') used++; }); });
+  Object.keys(S.wres||{}).forEach(function(w){ Object.keys(S.wres[w]).forEach(function(id){ if(String(S.wres[w][id]).slice(0,7)===m) used++; }); });
+  return Math.max(0,S.reserve.perMonth-used);
+}
 function streak(n){
   if(isWeekly(n)) return weekStreak(n);
   var d=today(), c=0; if(!done(d,n.id)) d=addDays(d,-1);
@@ -535,7 +541,7 @@ function weekLine(n,dotsOnly){
   else if(rem>daysLeft) tip=' · <b class="late">本周来不及了</b>';
   else tip=' · 还剩 '+(7-daysBetween(ws,d))+' 天';
   var todayIdx=daysBetween(ws,d), planToday=(n.plan||[]).indexOf(todayIdx)>=0 && !done(d,n.id) && c<need;
-  return h+' 本周 '+c+'/'+need+tip+' · 连续 '+weekStreak(n)+' 周 · 应急 '+reserveLeft(n.id)+'/'+S.reserve.perMonth+(planToday?' · <b class="plan">今天计划做</b>':'');
+  return h+' 本周 '+c+'/'+need+tip+' · 连续 '+weekStreak(n)+' 周'+(planToday?' · <b class="plan">今天计划做</b>':'');
 }
 
 // ---------- 保存 ----------
@@ -861,7 +867,7 @@ function starCheck(){
     var nx=starReach(); if(nx.length===1) starSetTarget(nx[0]); else if(nx.length) Z.offer=nx;
     save(); return starCheck(); }
 }
-function thb(n){ return ' <small class="thb">▲'+n+'</small>'; }
+function thb(n){ return !n?'':' <small class="thb">▲'+n+'</small>'; }
 function sitThrust(){ var D=S.star.days[today()]; return (D&&D.e&&D.e.some(function(x){return x.k==='sit1';}))?10:(S.star.charge?40:20); }
 function starCard(){
   var Z=S.star, T=starToday(), stt=shipState(), si=stt.i, sh=SHIPS[si], tg=Z.target?stopById(Z.target):null, cost=starCost(), prog=Math.max(0,starTotal()-Z.spent), t=tg?Math.min(1,prog/cost):1;
@@ -919,7 +925,7 @@ function toggle(id){
   Array.prototype.forEach.call(document.querySelectorAll('[data-a="t:'+id+'"]'),function(el){ if(el.classList.contains('on')||el.tagName==='g') el.classList.add('pop'); });
 }
 function askFail(id, date, wk){
-  var ids = subtree(id), n = byId(id), dt=date||today(), left=reserveLeft(id,dt);
+  var ids = subtree(id), n = byId(id), dt=date||today(), left=reserveLeft(dt);
   if(isWeekly(n)) return askFailWeek(n, wk||wkStart(dt));
   var list = ids.map(function(x){ return '<li>'+esc(byId(x).name)+'</li>'; }).join('');
   var h='<h3>「'+esc(n.name)+'」没做到</h3><p>'+dt+(dt===today()?'（今天）':'')+'</p>';
@@ -932,7 +938,7 @@ function askFail(id, date, wk){
   });
 }
 function askFailWeek(n, ws){
-  var ids=subtree(n.id), left=reserveLeft(n.id), we=addDays(ws,6);
+  var ids=subtree(n.id), left=reserveLeft(), we=addDays(ws,6);
   var list = ids.map(function(x){ return '<li>'+esc(byId(x).name)+'</li>'; }).join('');
   var h='<h3>「'+esc(n.name)+'」这周没达成</h3><p>'+ws.slice(5)+' 到 '+we.slice(5)+' · 做了 '+weekCount(n,ws)+' / '+perWeekAt(n,ws)+' 次</p>';
   if(left>0) h+='<button class="btn sec" style="margin-bottom:10px" data-a="rsv">用一次应急（本月还剩 '+left+' 次）</button>';
@@ -1190,7 +1196,7 @@ function todayRows(){
   if(seat && !S.nodes.some(function(n){return n.autoStart;})) g.focus+=trow(tchk(seatAct[0],sitThrust(),false),tbody('tab:focus',esc(seat.name),'#'+seat.count),tbtn(seatAct[0],seatAct[1],seatAct[2]));
   if(gymAct && !S.nodes.some(function(n){return n.autoGym;})) g.gym+=trow(tchk(gymAct[0],GYM1+GYM2,false),tbody('tab:gym','健身',gnx?esc(gnx.name):''),tbtn(gymAct[0],gymAct[1],gymAct[2]));
   var tl=todoSorted(), pick=tl.filter(function(t){return t.due<=d;}); tl.forEach(function(t){ if(pick.length<3 && pick.indexOf(t)<0) pick.push(t); });
-  pick.forEach(function(t){ var od=daysBetween(t.due,d), base=TDR[t.dr||0], left=t.sg?base-Math.round(base*0.3):base;
+  pick.forEach(function(t){ var od=daysBetween(t.due,d), base=TDR[t.dr||0], left=todoPts(t);
     var due= od>0?'<b class="late">过期 '+od+' 天</b>': od===0?'<b class="plan">今天</b>':md(t.due);
     g.todo+=trow(tchk('tdok:'+t.id,left,false),tbody('tdmore:'+t.id,esc(t.name),'→ '+esc(t.step)+' · '+due),'<button class="btn sec small" style="flex:none" data-a="tdgo:'+t.id+'"'+(rt?' disabled':'')+'>5 分钟</button>'); });
   if(tl.length>pick.length) g.todo+='<button class="lk more" data-a="tab:todo">还有 '+(tl.length-pick.length)+' 件</button>';
@@ -1202,7 +1208,7 @@ function habitHero(){
   var best=0, first=d; S.nodes.forEach(function(n){ var s=isWeekly(n)?0:streak(n); if(s>best) best=s; if(n.added<first) first=n.added; });
   var c=2*Math.PI*38, frac=total?dn/total:0;
   return '<div class="card"><div class="hero"><div class="hring"><svg width="96" height="96" viewBox="0 0 96 96"><circle cx="48" cy="48" r="38" fill="none" stroke="var(--line)" stroke-width="9"/><circle cx="48" cy="48" r="38" fill="none" stroke="var(--acc)" stroke-width="9" stroke-linecap="round" stroke-dasharray="'+c.toFixed(1)+'" stroke-dashoffset="'+(c*(1-frac)).toFixed(1)+'" transform="rotate(-90 48 48)"/></svg><div><b>'+dn+'/'+total+'</b><span>今天</span></div></div>'
-    +'<div class="hstats"><div><b>'+S.nodes.length+'</b><span>个定式</span></div><div><b>'+best+'</b><span>最长连续</span></div><div><b>'+(daysBetween(first,d)+1)+'</b><span>树龄（天）</span></div></div></div>'+treeSvg()+'</div>';
+    +'<div class="hstats"><div><b>'+S.nodes.length+'</b><span>个定式</span></div><div><b>'+best+'</b><span>最长连续</span></div><div><b>'+(daysBetween(first,d)+1)+'</b><span>树龄（天）</span></div><div><b>'+reserveLeft()+'/'+S.reserve.perMonth+'</b><span>本月应急</span></div></div></div>'+treeSvg()+'</div>';
 }
 function pendingCount(){ return pendingReview().length+pendingWeeks().length; }
 function yestIds(){ var y=addDays(today(),-1); return pendingReview().filter(function(p){return p.date===y;}).map(function(p){return p.id;}); }
@@ -1262,7 +1268,7 @@ function habitMore(id){
   var h='<h3>'+esc(n.name)+'</h3>'+(n.criterion?'<p>'+esc(n.criterion)+'</p>':'');
   h+='<div class="drow"><span style="flex:1">'+(wk?'连续周数':'连续天数')+'</span><span>'+(wk?weekStreak(n):streak(n))+'</span></div>';
   if(wk) h+='<div class="drow"><span style="flex:1">本周</span><span>'+weekCount(n,ws)+' / '+n.perWeek+'</span></div>';
-  h+='<div class="drow"><span style="flex:1">本月应急</span><span>'+reserveLeft(n.id)+' / '+S.reserve.perMonth+'</span></div><div style="height:12px"></div>';
+  h+='<div class="drow"><span style="flex:1">本月应急</span><span>'+reserveLeft()+' / '+S.reserve.perMonth+'</span></div><div style="height:12px"></div>';
   if(pz && !S.pauses[d]) h+='<button class="btn sec" style="margin-bottom:10px" data-a="unp">撤销今天的暂停</button>';
   var used=wk?weekReserved(n,ws):reserved(d,id); // 已经用过应急就不能再用一次，只能撤销
   if(used) h+='<button class="btn sec" style="margin-bottom:10px" data-a="unr">'+(wk?'撤销本周的应急':'撤销今天的应急')+'</button>';
@@ -1273,7 +1279,7 @@ function habitMore(id){
 function todoRow(t,rt){
   var d=today(), od=daysBetween(t.due,d);
   var dl= od>0?'<b class="late">过期 '+od+' 天</b>': od===0?'<b class="plan">今天到期</b>':md(t.due)+' · 还有 '+(-od)+' 天';
-  return '<div class="node"><button class="chk" style="border-color:'+todoColor(t)+';border-width:3px" data-a="tdok:'+t.id+'"></button><div class="nb" data-a="tdmore:'+t.id+'"><div class="nm">'+esc(t.name)+'</div><div class="cr">→ '+esc(t.step)+'</div><div class="meta">'+dl+'</div></div><button class="btn sec small" style="flex:none" data-a="tdgo:'+t.id+'"'+(rt?' disabled':'')+'>做 5 分钟'+thb(t.sg?TDR[t.dr||0]-Math.round(TDR[t.dr||0]*0.3):TDR[t.dr||0])+'</button></div>';
+  return '<div class="node"><button class="chk" style="border-color:'+todoColor(t)+';border-width:3px" data-a="tdok:'+t.id+'"></button><div class="nb" data-a="tdmore:'+t.id+'"><div class="nm">'+esc(t.name)+'</div><div class="cr">→ '+esc(t.step)+'</div><div class="meta">'+dl+'</div></div><button class="btn sec small" style="flex:none" data-a="tdgo:'+t.id+'"'+(rt?' disabled':'')+'>做 5 分钟'+thb(todoPts(t))+'</button></div>';
 }
 function todoSorted(){ return S.todos.slice().sort(function(a,b){return a.due<b.due?-1:a.due>b.due?1:(a.added<b.added?-1:1);}); }
 function pageTree(){
@@ -1285,8 +1291,8 @@ function pageTree(){
     var on=done(d,n.id), st=streak(n), wk=isWeekly(n), pz=paused(d,n.id), auto=n.autoStart||n.autoTodo||n.autoGym;
     var badge=(auto?' <span class="freq">自动</span>':'')+(wk?' <span class="freq">每周 '+n.perWeek+' 次</span>':'')+(wk?(weekStreak(n)>=2?' <span class="fire">🔥'+weekStreak(n)+' 周</span>':''):(st>=3?' <span class="fire">🔥'+st+'</span>':''));
     var meta= pz?'<b class="plan">今天暂停：'+esc(pauseReason(d,n.id))+'</b>'
-      : wk? weekLine(n,1)+' 本周 '+weekCount(n,wkStart(d))+'/'+n.perWeek+' · 连续 '+weekStreak(n)+' 周 · 应急 '+reserveLeft(n.id)+'/'+S.reserve.perMonth
-      : weekDots(n)+' 连续 '+st+' 天 · 应急 '+reserveLeft(n.id)+'/'+S.reserve.perMonth+(reserved(d,n.id)?' · 今天已用':'');
+      : wk? weekLine(n,1)+' 本周 '+weekCount(n,wkStart(d))+'/'+n.perWeek+' · 连续 '+weekStreak(n)+' 周'
+      : weekDots(n)+' 连续 '+st+' 天'+(reserved(d,n.id)?' · 今天用了应急':'');
     h+='<div class="node" style="padding-left:'+(depth*22)+'px"><button class="chk'+(on?' on':'')+'" data-a="t:'+n.id+'">'+(on?'✓':'')+'</button>'
       +'<div class="nb" data-a="hd:'+n.id+'"><div class="nm">'+(depth?'<span class="branch">└</span>':'')+esc(n.name)+badge+'</div>'+(n.criterion?'<div class="cr">'+esc(n.criterion)+'</div>':'')+'<div class="meta">'+meta+'</div></div></div>';
     walk(n.id,depth+1);
@@ -1333,7 +1339,7 @@ function dnSmall(n){ var ds=dnDate(n); return '周'+'日一二三四五六'[new 
 function md(ds){ return (+ds.slice(5,7))+'/'+(+ds.slice(8)); }
 function todoForm(pre,msg){
   pre=pre||{}; var o=dueOpts(), sel=pre.sel!=null?pre.sel:1, dn=pre.n||3;
-  modal('<h3>'+(pre.id?'改期':'新待办')+'</h3>'+(msg?'<p style="color:var(--bad)">'+msg+'</p>':'')
+  modal('<h3>'+(pre.id?'改期':pre.rec?'放回待办':'新待办')+'</h3>'+(msg?'<p style="color:var(--bad)">'+msg+'</p>':'')
     +(pre.id?'':'<label>要做的事</label><input id="tn" placeholder="例如：报销邮费" value="'+esc(pre.name||'')+'"><label>第一步</label><input id="ts" placeholder="例如：把邮费小票拍照" value="'+esc(pre.step||'')+'">')
     +'<label>什么时候之前做完</label><div class="seg dueseg" style="margin:0">'+o.map(function(x,i){return '<button class="'+(i===sel?'on':'')+'" data-a="sel:'+i+'">'+x[0]+'<small>'+(i===0?md(x[1]):'周日 '+md(x[1]))+'</small></button>';}).join('')
     +'<button class="'+(sel===3?'on':'')+'" data-a="sel:3">几天内<small id="dnsm">'+dnSmall(dn)+'</small></button></div>'
@@ -1347,21 +1353,39 @@ function todoForm(pre,msg){
       if(k===3){ due=dnDate(n); lab=n+' 天内'; } else { due=o[k][1]; lab=o[k][0]; }
       if(pre.id){ var t=todoById(pre.id); if(t){ t.due=due; t.moved=(t.moved||0)+1; save(); render(); toast('改到 '+lab+'（'+md(due)+'）'); } return; }
       var nm=(v.tn||'').trim(), stp=(v.ts||'').trim();
-      if(!nm||!stp) return todoForm({name:nm,step:stp,sel:k,n:n,dr:+v.tdr||0},'两项都要填');
-      S.todos.push({id:'t'+Date.now().toString(36),name:nm,step:stp,due:due,added:today(),moved:0,dr:+v.tdr||0}); save(); render(); toast('已加入 · '+lab+'（'+md(due)+' 前）');
+      if(!nm||!stp) return todoForm({name:nm,step:stp,sel:k,n:n,dr:+v.tdr||0,rec:pre.rec},'两项都要填');
+      var nt={id:'t'+Date.now().toString(36),name:nm,step:stp,due:due,added:today(),moved:0,dr:+v.tdr||0};
+      if(pre.rec){ nt.added=pre.rec.added||nt.added; nt.paid=nt.sg=nt.rolled=1; todoUndone(pre.rec); }
+      S.todos.push(nt); save(); render(); toast('已加入 · '+lab+'（'+md(due)+' 前）');
     });
+}
+function todoPts(t){ var b=TDR[t.dr||0]; return t.paid?0:t.sg?b-Math.round(b*0.3):b; } // 完成时还能拿到的推力；paid=以前那次完成的推力没有收回
+function todoBack(i){
+  var rec=S.todoDone[i]; if(!rec) return; var td=today(), t=rec.t;
+  if(S.todos.some(function(x){return x.name===rec.name;})){ todoUndone(rec); save(); render(); toast('待办里已有「'+esc(rec.name)+'」，这条记录去掉了'); return; }
+  if(!t) return todoForm({name:rec.name,rec:rec}); // 旧记录没存第一步和期限，补上再放回
+  if(rec.date!==td) t.paid=1;
+  S.todos.push(t); todoUndone(rec); save(); render(); toast('放回待办：'+esc(t.name));
+}
+function todoUndone(rec){
+  var i=S.todoDone.indexOf(rec), td=today(); if(i<0) return; S.todoDone.splice(i,1);
+  if(rec.date!==td) return; if(rec.t) starRetract('td:'+rec.t.id);
+  var oth=S.todoDone.filter(function(x){return x.date===td;})[0], tk=rec.tk||(rec.t?[]:S.nodes.filter(function(n){return n.autoTodo;}).map(function(n){return n.id;}));
+  if(oth) oth.tk=(oth.tk||[]).concat(tk); // 今天还清掉过别的，自动打的勾留着
+  else tk.forEach(function(id){ if(S.log[td]) delete S.log[td][id]; });
 }
 function todoComplete(id){
   var t=todoById(id); if(!t) return;
   var idx=S.todos.indexOf(t); S.todos.splice(idx,1);
-  var rec={name:t.name,date:today(),added:t.added}; S.todoDone.push(rec);
+  var rec={name:t.name,date:today(),added:t.added,t:t}; S.todoDone.push(rec);
   if(S.todoRun&&S.todoRun.id===id) S.todoRun=null;
-  var td=today(), ticked=[], dr=t.dr||0, part=Math.round(TDR[dr]*0.3);
+  var td=today(), ticked=[], dr=t.dr||0, pts=todoPts(t);
   S.nodes.forEach(function(n){ if(n.autoTodo && !done(td,n.id)){ S.log[td]=S.log[td]||{}; S.log[td][n.id]=1; ticked.push(n.id); } });
-  starGrant('td:'+t.id, t.sg?TDR[dr]-part:TDR[dr]);
+  if(ticked.length) rec.tk=ticked;
+  if(pts) starGrant('td:'+t.id, pts);
   if(!t.rolled){ t.rolled=1; if(hash01(S.star.seed+'|drop|'+t.id)<TDROP[dr]) starRare(); }
   save(); render();
-  toast('清掉了：'+esc(t.name)+' ✓', function(){ starRetract('td:'+t.id); S.todos.splice(idx,0,t); var i=S.todoDone.indexOf(rec); if(i>=0) S.todoDone.splice(i,1); ticked.forEach(function(nid){ if(S.log[td]) delete S.log[td][nid]; }); save(); render(); });
+  toast('清掉了：'+esc(t.name)+' ✓', function(){ if(S.todoDone.indexOf(rec)<0) return; S.todos.splice(idx,0,t); todoUndone(rec); save(); render(); });
 }
 function todoStart(id){ unlockAudio(); nav.tab='todo'; nav.stack=[]; var t=todoById(id); if(t&&!t.sg){ t.sg=1; starGrant('ts:'+id,Math.round(TDR[t.dr||0]*0.3)); } S.todoRun={id:id,start:Date.now()}; save(); render(); toTop(); starFlush(); }
 function todoStop(){
@@ -1414,7 +1438,7 @@ function pageTodo(){
   h+='<div class="sum"><div><b>'+S.todos.length+'</b><span>待办</span></div><div><b>'+wk+'</b><span>本周清掉</span></div><div><b>'+S.todoDone.length+'</b><span>累计清掉</span></div></div>';
   if(S.todoDone.length){
     h+='<div class="card"><h2>最近清掉</h2>';
-    S.todoDone.slice(-5).reverse().forEach(function(x){ h+='<div class="hist"><span class="d">'+x.date+'</span><span class="t">✓ '+esc(x.name)+'</span></div>'; });
+    S.todoDone.slice(-5).reverse().forEach(function(x,k){ h+='<div class="hist"><span class="d">'+x.date+'</span><span class="t">✓ '+esc(x.name)+'</span><button data-a="tdback:'+(S.todoDone.length-1-k)+'">撤销</button></div>'; });
     h+='</div>';
   }
   if(!S.nodes.some(function(n){return n.autoTodo;})) h+='<button class="btn ghost" data-a="todohabit">把"清杂事"设成每周定式</button>';
@@ -1825,7 +1849,7 @@ function pageMore(){
 }
 var RULES={
   star:['星图','<p>你做的每件事都会变成推力，把飞船往外推。航程攒够就到下一站，翻开一张卡片。</p><p><b>今日航程</b> = 推力 × 速度 × 打捞 × 阻力。</p><p><b>推力</b>：越难开始的事给得越多。当天第一次坐下 20，每坐满一次 10，手动勾一个定式 10，健身开始 30、完成 50，不计时的座位成功一次 15，待办按抗拒程度给 10 / 25 / 50（点"做 5 分钟"先给三成）。每笔推力有三成机会变 2 倍，一成机会变 3 倍。</p><p><b>速度</b>：看累计专注次数。坐得越多，飞船越新越快，一共 17 艘，换了就不会退回去。</p><p><b>打捞</b>：每张稀有卡让航程永久 +2%。清掉待办有机会捞到，越抗拒的事机会越大（15% / 40% / 80%）。当天每日定式全勾（有暂停的不算）、至少坐满一次、没有过期待办，必得一张。</p><p><b>充能</b>：不计时的座位成功一次后，下一次"第一次坐下"的推力翻倍。</p><p><b>阻力</b>：每件过期待办让当天航程少一成，最多三成。已经攒下的航程和卡片不会倒扣。</p><p><b>航线</b>：只能飞往和到过的地方相邻的天体，越往外路越长。一层走完，开下一层。</p>'],
-  tree:['定式树','<p>定式是一件小到很难失败、到点就做的事。一天最多加一个：和已有的相关就挂在它下面，全新的领域就开一根新枝。</p><p>有一次没做到，这个定式连同挂在它下面的一起删掉，以后可以从末尾重新加。所以只加有把握的。</p><p><b>应急</b>：每个定式每月有固定几次（默认 2 次）。没做到时用掉一次，连续天数保留；用完再失败才删。</p><p><b>每周定式</b>：周一到周日做够次数就算做到。加入的那一周不结算。</p><p><b>暂停日</b>：事先写好的特殊情形，比如出远门。当天暂停，不算失败；如果还是做到了，照常打勾，按正常完成算。当天没来得及点，七天内都可以在确认时选"例外"。</p><p><b>上周回顾</b>：每周一看一眼上周，每个定式选保持、放宽或收紧。</p><p><b>树上的样子</b>：节点越大，连续得越久（10 天封顶）。每累计做到 30 次，多一颗绕着它转的小行星，断了连续也不会少。</p><p>凌晨 4:00 才算新的一天。</p>'],
+  tree:['定式树','<p>定式是一件小到很难失败、到点就做的事。一天最多加一个：和已有的相关就挂在它下面，全新的领域就开一根新枝。</p><p>有一次没做到，这个定式连同挂在它下面的一起删掉，以后可以从末尾重新加。所以只加有把握的。</p><p><b>应急</b>：每月有固定几次（默认 2 次），所有定式共用。哪个没做到就用掉一次，连续天数保留；用完再失败才删。</p><p><b>每周定式</b>：周一到周日做够次数就算做到。加入的那一周不结算。</p><p><b>暂停日</b>：事先写好的特殊情形，比如出远门。当天暂停，不算失败；如果还是做到了，照常打勾，按正常完成算。当天没来得及点，七天内都可以在确认时选"例外"。</p><p><b>上周回顾</b>：每周一看一眼上周，每个定式选保持、放宽或收紧。</p><p><b>树上的样子</b>：节点越大，连续得越久（10 天封顶）。每累计做到 30 次，多一颗绕着它转的小行星，断了连续也不会少。</p><p>凌晨 4:00 才算新的一天。</p>'],
   seat:['神圣座位','<p>选一个位置当作神圣座位。坐在别处随意；一坐上它，就用最好的状态专注到计时结束。没把握就别坐。</p><p>每成功一次，纪录 #N 加一。中途刷手机、提前离开，纪录清零，从 #1 重来。</p><p>清零只清当前纪录。累计次数只增不减，飞船不会倒退。</p>'],
   xb:['下必为例','<p>拿不准算不算违规时，只有两条路：</p><p>1. 算违规，纪录清零，从 #1 重来。</p><p>2. 算允许，但以后同样的情况一律允许。</p><p>没有"就这一次"。每个季度可以清空一次已允许的行为。</p>'],
   appt:['线性时延','<p>不想马上开始时，先点"预约"。14 分 30 秒内必须点"即时启动"并坐下，这段时间用来收拾桌子、倒水、做准备。</p><p>超时没启动，按下必为例处理。</p>'],
@@ -1857,7 +1881,7 @@ function pagePomoSet(){
   return '<div class="card"><label style="margin-top:0">短休息（分钟）</label><input id="ps" inputmode="numeric" value="'+p.s+'"><label>长休息（分钟）</label><input id="pl" inputmode="numeric" value="'+p.l+'"><label>每完成几次后长休息</label><input id="pe" inputmode="numeric" value="'+p.every+'"><div class="note" style="text-align:left">专注时长在"神圣座位管理"里按座位设置。</div><div style="height:12px"></div><button class="btn sec" data-a="psetsave">保存</button></div>';
 }
 function pageRsv(){
-  return '<div class="card"><label style="margin-top:0">每个定式每月应急次数</label><input id="rpm" inputmode="numeric" value="'+S.reserve.perMonth+'">'
+  return '<div class="card"><label style="margin-top:0">每月应急次数（所有定式共用）</label><input id="rpm" inputmode="numeric" value="'+S.reserve.perMonth+'">'
     +'<div style="height:12px"></div><button class="btn sec" data-a="rsvsave">保存</button></div>';
 }
 function backupText(){ return JSON.stringify({app:'orbit',v:1,at:new Date().toISOString(),data:S}); }
@@ -2028,6 +2052,7 @@ document.addEventListener('click',function(ev){
     case 'gymhabit': nav.stack.push({page:'add',arg:{name:'去健身房',criterion:'完成一次训练记录',freq:'week',perWeek:3,autoGym:true}}); render(); toTop(); return;
     case 'tdadd': return todoForm();
     case 'tdok': return todoComplete(arg[1]);
+    case 'tdback': return todoBack(+arg[1]);
     case 'tdgo': return todoStart(arg[1]);
     case 'tdstop': return todoStop();
     case 'tdmore': return todoMore(arg[1]);
