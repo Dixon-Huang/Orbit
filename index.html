@@ -2,7 +2,7 @@
 <html lang="zh-CN">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="Orbit">
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
@@ -13,7 +13,7 @@
 <title>Orbit</title>
 <style id="css">
 :root{--st:env(safe-area-inset-top);--hb:0px;--sb:max(env(safe-area-inset-bottom),20px);--bg:#0a0d24;--card:rgba(24,27,72,.74);--solid:#15183f;--ink:#f6f2e6;--mute:#a4a1d0;--line:rgba(255,241,214,.13);--acc:#ffb38a;--acc2:rgba(255,179,138,.14);--bad:#ff7b72;--bad2:rgba(255,123,114,.16);--warn:#ffd08a;--warn2:rgba(240,181,74,.14);--h1:rgba(255,179,138,.18);--h2:rgba(255,179,138,.38);--h3:rgba(255,179,138,.64);--h4:#ffb38a;--g1:#1d3a2d;--g2:#2c5a40;--g3:#3f8a60;--g4:#6cc497;--seg:rgba(255,241,214,.08);color-scheme:dark}
-*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent;touch-action:pan-x pan-y}
 html,body{height:100%;overflow:hidden}
 body{margin:0;background:radial-gradient(130% 70% at 85% -10%,#2c2266 0%,#141a48 38%,#0a0d24 78%) fixed,var(--bg);color:var(--ink);font:16px/1.5 -apple-system,BlinkMacSystemFont,"PingFang SC","Helvetica Neue",sans-serif}
 #scroller{position:absolute;inset:0;overflow-y:auto;-webkit-overflow-scrolling:touch;overscroll-behavior:contain}
@@ -419,6 +419,11 @@ input::placeholder{color:#7f7ca8}
 <div id="scroller"><div class="wrap" id="root"></div></div>
 <div class="saving" id="saving"></div>
 <script id="state" type="application/json">{"rev": 0, "nodes": [], "log": {}, "pauses": {}, "history": [], "exceptions": [], "lastAdd": null, "seq": 0}</script>
+<script>
+// 锁定界面大小：iPhone 会忽略 viewport 里的禁止缩放，所以手势也拦一次
+['gesturestart','gesturechange'].forEach(function(e){ document.addEventListener(e,function(ev){ ev.preventDefault(); },{passive:false}); });
+document.addEventListener('touchmove',function(ev){ if(ev.touches.length>1&&ev.cancelable) ev.preventDefault(); },{passive:false});
+</script>
 <script id="app">
 (function(){
 var S = JSON.parse(document.getElementById('state').textContent);
@@ -1861,7 +1866,7 @@ function pageBackup(){
     +'<div class="card"><h2>导出</h2><button class="btn pri" data-a="bkfile">导出备份文件</button><div style="height:8px"></div><button class="btn sec" data-a="bkcopy">复制备份文本</button>'
     +'</div>'
     +'<div class="card"><h2>恢复</h2><button class="btn sec" data-a="bkpick">从备份文件恢复</button><input type="file" id="bkf" accept=".json,application/json,text/plain" style="display:none">'
-    +'<label>粘贴备份文本</label><textarea id="bkt" rows="4" style="width:100%;font-size:13px;padding:10px;border-radius:10px;border:1px solid var(--line);background:var(--bg);color:var(--ink)"></textarea><div style="height:8px"></div><button class="btn ghost" data-a="bkpaste">用粘贴的文本恢复</button>'
+    +'<label>粘贴备份文本</label><textarea id="bkt" rows="4" style="width:100%;font-size:16px;padding:10px;border-radius:10px;border:1px solid var(--line);background:var(--bg);color:var(--ink)"></textarea><div style="height:8px"></div><button class="btn ghost" data-a="bkpaste">用粘贴的文本恢复</button>'
     +'</div>';
 }
 function doRestore(txt){
