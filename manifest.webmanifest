@@ -1,7 +1,7 @@
 {
   "name": "Orbit",
   "short_name": "Orbit",
-  "description": "定式树、专注、待办和健身记录",
+  "description": "定式树、专注和待办",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",
